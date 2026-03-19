@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>インターバルタイマー</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #0f0f1a;
+    color: #fff;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  h1 {
+    font-size: 1.1rem;
+    font-weight: 400;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #666;
+    margin-bottom: 28px;
+  }
+
+  .card {
+    background: #1a1a2e;
+    border-radius: 24px;
+    padding: 36px;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+
+  .phase-badge { text-align: center; margin-bottom: 18px; height: 28px; }
+  .phase-badge span {
+    display: inline-block;
+    padding: 3px 18px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    transition: all 0.3s;
+  }
+  .ph-ready { background: #252538; color: #666; }
+  .ph-prep  { background: #1e3a4a; color: #6fb8c9; }
+  .ph-work  { background: #2d4a1e; color: #7bc96f; }
+  .ph-rest  { background: #1e3a4a; color: #6fb8c9; }
+  .ph-done  { background: #4a3020; color: #e0a060; }
+
+  .ring-wrap {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 24px;
+    position: relative;
+  }
+  svg.ring { transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: #252538; stroke-width: 10; }
+  .ring-fg {
+    fill: none; stroke-width: 10; stroke-linecap: round;
+    transition: stroke-dashoffset 0.7s linear, stroke 0.4s;
+  }
+  .time-display {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .time-display .time {
+    font-size: 3.6rem;
+    font-weight: 700;
+    letter-spacing: -2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .time-display .round-info {
+    font-size: 0.8rem;
+    color: #555;
+    margin-top: 6px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 28px;
+  }
+  button {
+    border: none; border-radius: 12px; cursor: pointer;
+    font-size: 0.9rem; font-weight: 600;
+    transition: transform 0.1s, background 0.2s;
+  }
+  button:active { transform: scale(0.95); }
+  .btn-main {
+    background: #5b6af0; color: #fff;
+    padding: 13px 36px; font-size: 1rem;
+    min-width: 130px;
+  }
+  .btn-main:hover { background: #6b7af5; }
+  .btn-main.paused { background: #2d9e6e; }
+  .btn-main.paused:hover { background: #35b87e; }
+  .btn-icon {
+    background: #252538; color: #888;
+    padding: 13px 18px; font-size: 1.1rem;
+  }
+  .btn-icon:hover { background: #2e2e4a; color: #fff; }
+  button:disabled { opacity: 0.3; cursor: default; transform: none !important; }
+
+  .settings {
+    border-top: 1px solid #252538;
+    padding-top: 22px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .setting-item label {
+    display: block;
+    font-size: 0.7rem; color: #555;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .num-input {
+    display: flex; align-items: center;
+    background: #0f0f1a; border-radius: 10px; overflow: hidden;
+  }
+  .num-input .nbtn {
+    background: transparent; color: #666;
+    padding: 10px 14px; font-size: 1.1rem;
+    font-weight: 400; border-radius: 0;
+    transition: background 0.15s, color 0.15s;
+  }
+  .num-input .nbtn:hover:not(:disabled) { background: #1e1e33; color: #fff; }
+  .num-input .val {
+    flex: 1; text-align: center;
+    font-size: 0.95rem; font-weight: 600;
+    font-variant-numeric: tabular-nums; color: #ccc;
+  }
+
+  .sound-row {
+    display: flex; align-items: center;
+    justify-content: space-between;
+    grid-column: 1 / -1;
+    background: #0f0f1a;
+    border-radius: 10px; padding: 10px 16px;
+  }
+  .sound-row span { font-size: 0.82rem; color: #666; }
+  .toggle { position: relative; width: 42px; height: 23px; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0;
+    background: #252538; border-radius: 23px; cursor: pointer;
+    transition: background 0.2s;
+  }
+  .slider:before {
+    content: ''; position: absolute;
+    width: 17px; height: 17px; left: 3px; bottom: 3px;
+    background: #888; border-radius: 50%; transition: transform 0.2s, background 0.2s;
+  }
+  .toggle input:checked + .slider { background: #5b6af0; }
+  .toggle input:checked + .slider:before { transform: translateX(19px); background: #fff; }
+
+  @keyframes flash { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  .flash { animation: flash 0.35s 2; }
+
+  /* Presets */
+  .preset-section {
+    margin-top: 14px;
+    border-top: 1px solid #252538;
+    padding-top: 16px;
+  }
+  .preset-section-label {
+    font-size: 0.7rem; color: #555;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .preset-list {
+    display: flex;
+    gap: 8px;
+  }
+  .preset-slot {
+    flex: 1;
+    background: #0f0f1a;
+    border-radius: 10px;
+    padding: 10px 8px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .preset-slot .ps-info {
+    font-size: 0.7rem;
+    color: #555;
+    text-align: center;
+    line-height: 1.4;
+    min-height: 2.8em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .preset-slot .ps-info.filled { color: #aaa; }
+  .preset-slot .ps-btns {
+    display: flex;
+    gap: 4px;
+  }
+  .preset-slot .ps-btns button {
+    flex: 1;
+    padding: 5px 2px;
+    font-size: 0.7rem;
+    border-radius: 7px;
+  }
+  .ps-save {
+    background: #252538;
+    color: #666;
+  }
+  .ps-save:hover { background: #2e2e4a; color: #aaa; }
+  .ps-load {
+    background: #2a3a5a;
+    color: #6fb8c9;
+  }
+  .ps-load:hover { background: #344a6e; color: #8fd4e8; }
+  .ps-load:disabled { background: #1a1a2a; color: #333; }
+</style>
+</head>
+<body>
+
+<h1>Interval Timer</h1>
+
+<div class="card">
+  <div class="phase-badge">
+    <span id="phaseBadge" class="ph-ready">Ready</span>
+  </div>
+
+  <div class="ring-wrap">
+    <svg class="ring" width="210" height="210" viewBox="0 0 210 210">
+      <circle class="ring-bg" cx="105" cy="105" r="90"/>
+      <circle class="ring-fg" id="ringFg" cx="105" cy="105" r="90"
+        stroke="#5b6af0"
+        stroke-dasharray="565"
+        stroke-dashoffset="0"/>
+    </svg>
+    <div class="time-display">
+      <div class="time" id="timeTxt">00:00</div>
+      <div class="round-info" id="roundTxt">&#8212; / &#8212;</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn-icon" id="btnReset" title="&#12522;&#12475;&#12483;&#12488;" disabled>&#8635;</button>
+    <button class="btn-main" id="btnStart">&#12473;&#12479;&#12540;&#12488;</button>
+    <button class="btn-icon" id="btnSkip"  title="&#12473;&#12461;&#12483;&#12503;" disabled>&#9197;</button>
+  </div>
+
+  <div class="settings">
+    <div class="setting-item">
+      <label>&#36939;&#21205; (&#31186;)</label>
+      <div class="num-input">
+        <button class="nbtn" onclick="adj('work',-5)">&#xFF0D;</button>
+        <span class="val" id="vWork">20</span>
+        <button class="nbtn" onclick="adj('work',+5)">&#xFF0B;</button>
+      </div>
+    </div>
+    <div class="setting-item">
+      <label>&#20241;&#25001; (&#31186;)</label>
+      <div class="num-input">
+        <button class="nbtn" onclick="adj('rest',-5)">&#xFF0D;</button>
+        <span class="val" id="vRest">10</span>
+        <button class="nbtn" onclick="adj('rest',+5)">&#xFF0B;</button>
+      </div>
+    </div>
+    <div class="setting-item">
+      <label>&#12521;&#12454;&#12531;&#12489;&#25968;</label>
+      <div class="num-input">
+        <button class="nbtn" onclick="adj('rounds',-1)">&#xFF0D;</button>
+        <span class="val" id="vRounds">8</span>
+        <button class="nbtn" onclick="adj('rounds',+1)">&#xFF0B;</button>
+      </div>
+    </div>
+    <div class="setting-item">
+      <label>&#28310;&#20633; (&#31186;)</label>
+      <div class="num-input">
+        <button class="nbtn" onclick="adj('prepare',-5)">&#xFF0D;</button>
+        <span class="val" id="vPrepare">5</span>
+        <button class="nbtn" onclick="adj('prepare',+5)">&#xFF0B;</button>
+      </div>
+    </div>
+    <div class="sound-row">
+      <span>&#128276; &#12469;&#12454;&#12531;&#12489;</span>
+      <label class="toggle">
+        <input type="checkbox" id="soundOn" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+  </div>
+
+  <div class="preset-section">
+    <div class="preset-section-label">&#12503;&#12522;&#12475;&#12483;&#12488;</div>
+    <div class="preset-list" id="presetList">
+      <!-- filled by JS -->
+    </div>
+  </div>
+</div>
+
+<script>
+var cfg = { work: 20, rest: 10, rounds: 8, prepare: 5 };
+var LIMITS = {
+  work:    [5,  600],
+  rest:    [5,  600],
+  rounds:  [1,  99],
+  prepare: [0,  60]
+};
+var ID_MAP = { work:'vWork', rest:'vRest', rounds:'vRounds', prepare:'vPrepare' };
+
+function adj(key, d) {
+  if (timer) return;
+  var lo = LIMITS[key][0], hi = LIMITS[key][1];
+  cfg[key] = Math.min(hi, Math.max(lo, cfg[key] + d));
+  document.getElementById(ID_MAP[key]).textContent = cfg[key];
+  renderIdle();
+}
+
+var timer  = null;
+var phase  = 'idle';
+var round  = 0;
+var remain = 0;
+var total  = 0;
+var paused = false;
+
+var actx = null;
+function getAC() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  return actx;
+}
+function tone(freq, dur, vol) {
+  if (!vol) vol = 0.35;
+  if (!document.getElementById('soundOn').checked) return;
+  try {
+    var a = getAC(), o = a.createOscillator(), g = a.createGain();
+    o.connect(g); g.connect(a.destination);
+    o.frequency.value = freq; o.type = 'sine';
+    g.gain.setValueAtTime(vol, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur);
+    o.start(); o.stop(a.currentTime + dur);
+  } catch(e) {}
+}
+function sfxWork()  { tone(880,0.15); setTimeout(function(){tone(880,0.15);},180); }
+function sfxRest()  { tone(440,0.3); }
+function sfxTick()  { tone(660,0.1,0.2); }
+function sfxDone()  {
+  [660,810,960,1100].forEach(function(f,i){
+    setTimeout(function(){ tone(f,0.3); }, i*200);
+  });
+}
+
+var CIRCUM = 2 * Math.PI * 90;
+var ringEl = document.getElementById('ringFg');
+var RING_COLOR = {
+  idle:'#5b6af0', prepare:'#6fb8c9',
+  work:'#7bc96f', rest:'#6fb8c9', done:'#e0a060'
+};
+function setRing(frac, ph) {
+  ringEl.style.stroke = RING_COLOR[ph];
+  ringEl.style.strokeDashoffset = CIRCUM * (1 - Math.max(0, Math.min(1, frac)));
+}
+
+function fmt(s) {
+  return ('0'+Math.floor(s/60)).slice(-2) + ':' + ('0'+(s%60)).slice(-2);
+}
+function flash() {
+  var el = document.getElementById('timeTxt');
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+
+var BADGE_LABEL = {
+  idle:    'Ready',
+  prepare: '\u6e96\u5099',
+  work:    '\u904b\u52d5',
+  rest:    '\u4f11\u61a9',
+  done:    '\u5b8c\u4e86'
+};
+var BADGE_CLASS = {
+  idle:'ph-ready', prepare:'ph-prep', work:'ph-work', rest:'ph-rest', done:'ph-done'
+};
+
+function render() {
+  var b = document.getElementById('phaseBadge');
+  b.textContent = BADGE_LABEL[phase];
+  b.className = BADGE_CLASS[phase];
+
+  if (phase === 'idle') {
+    renderIdle();
+  } else {
+    document.getElementById('timeTxt').textContent = fmt(remain);
+    if (phase === 'prepare') {
+      document.getElementById('roundTxt').textContent = 'Round 0 / ' + cfg.rounds;
+    } else {
+      document.getElementById('roundTxt').textContent = 'Round ' + round + ' / ' + cfg.rounds;
+    }
+    setRing(total > 0 ? remain/total : 0, phase);
+  }
+
+  var sb = document.getElementById('btnStart');
+  if (phase === 'idle' || phase === 'done') {
+    sb.textContent = '\u30b9\u30bf\u30fc\u30c8';
+    sb.classList.remove('paused');
+  } else if (paused) {
+    sb.textContent = '\u518d\u958b';
+    sb.classList.add('paused');
+  } else {
+    sb.textContent = '\u4e00\u6642\u505c\u6b62';
+    sb.classList.remove('paused');
+  }
+
+  document.getElementById('btnReset').disabled = (phase === 'idle');
+  document.getElementById('btnSkip').disabled  = (phase === 'idle' || phase === 'done');
+  document.querySelectorAll('.nbtn').forEach(function(el){
+    el.disabled = (phase !== 'idle');
+  });
+}
+
+function renderIdle() {
+  document.getElementById('timeTxt').textContent = fmt(cfg.prepare > 0 ? cfg.prepare : cfg.work);
+  document.getElementById('roundTxt').textContent = '0 / ' + cfg.rounds;
+  setRing(1, 'idle');
+}
+
+function goWork() {
+  round++;
+  if (round > cfg.rounds) { goFinish(); return; }
+  phase = 'work'; remain = cfg.work; total = cfg.work;
+  sfxWork(); flash(); render();
+}
+function goRest() {
+  phase = 'rest'; remain = cfg.rest; total = cfg.rest;
+  sfxRest(); flash(); render();
+}
+function goPrepare() {
+  phase = 'prepare'; remain = cfg.prepare; total = cfg.prepare;
+  render();
+}
+function goFinish() {
+  clearInterval(timer); timer = null;
+  phase = 'done'; sfxDone(); render();
+}
+function next() {
+  if (phase === 'prepare') {
+    goWork();
+  } else if (phase === 'work') {
+    if (round >= cfg.rounds) { goFinish(); } else { goRest(); }
+  } else if (phase === 'rest') {
+    goWork();
+  }
+}
+
+function tick() {
+  if (paused) return;
+  remain--;
+  if (remain > 0 && remain <= 3) sfxTick();
+  render();
+  if (remain <= 0) next();
+}
+
+document.getElementById('btnStart').addEventListener('click', function() {
+  if (phase === 'idle' || phase === 'done') {
+    clearInterval(timer); timer = null;
+    round = 0; paused = false;
+    if (cfg.prepare > 0) { goPrepare(); } else { goWork(); }
+    timer = setInterval(tick, 1000);
+    render();
+  } else {
+    paused = !paused;
+    if (!paused) sfxTick();
+    render();
+  }
+});
+
+document.getElementById('btnReset').addEventListener('click', function() {
+  clearInterval(timer); timer = null;
+  phase = 'idle'; round = 0; paused = false;
+  render();
+});
+
+document.getElementById('btnSkip').addEventListener('click', function() {
+  if (phase === 'idle' || phase === 'done') return;
+  remain = 0;
+  next();
+});
+
+
+// ── Presets ──────────────────────────────────────────────
+var PRESET_COUNT = 3;
+var presets = [null, null, null];
+
+// Load from localStorage
+try {
+  var saved = localStorage.getItem('itPresets');
+  if (saved) presets = JSON.parse(saved);
+} catch(e) {}
+
+function savePresets() {
+  try { localStorage.setItem('itPresets', JSON.stringify(presets)); } catch(e) {}
+}
+
+function renderPresets() {
+  var list = document.getElementById('presetList');
+  list.innerHTML = '';
+  for (var i = 0; i < PRESET_COUNT; i++) {
+    var p = presets[i];
+    var slot = document.createElement('div');
+    slot.className = 'preset-slot';
+
+    var info = document.createElement('div');
+    if (p) {
+      info.className = 'ps-info filled';
+      info.innerHTML = p.work + 's / ' + p.rest + 's<br>×' + p.rounds + '  (' + p.prepare + 's)';
+    } else {
+      info.className = 'ps-info';
+      info.textContent = '—';
+    }
+    slot.appendChild(info);
+
+    var btns = document.createElement('div');
+    btns.className = 'ps-btns';
+
+    var bSave = document.createElement('button');
+    bSave.className = 'ps-save';
+    bSave.textContent = '保存';
+    (function(idx) {
+      bSave.addEventListener('click', function() {
+        presets[idx] = { work: cfg.work, rest: cfg.rest, rounds: cfg.rounds, prepare: cfg.prepare };
+        savePresets();
+        renderPresets();
+      });
+    })(i);
+
+    var bLoad = document.createElement('button');
+    bLoad.className = 'ps-load';
+    bLoad.textContent = '読込';
+    bLoad.disabled = !p;
+    (function(idx) {
+      bLoad.addEventListener('click', function() {
+        if (!presets[idx] || timer) return;
+        var pp = presets[idx];
+        cfg.work = pp.work; cfg.rest = pp.rest;
+        cfg.rounds = pp.rounds; cfg.prepare = pp.prepare;
+        document.getElementById('vWork').textContent    = cfg.work;
+        document.getElementById('vRest').textContent    = cfg.rest;
+        document.getElementById('vRounds').textContent  = cfg.rounds;
+        document.getElementById('vPrepare').textContent = cfg.prepare;
+        renderIdle();
+      });
+    })(i);
+
+    btns.appendChild(bSave);
+    btns.appendChild(bLoad);
+    slot.appendChild(btns);
+    list.appendChild(slot);
+  }
+}
+
+renderPresets();
+render();
+</script>
+</body>
+</html>
